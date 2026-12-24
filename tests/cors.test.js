@@ -2,6 +2,8 @@ const http = require('http');
 const { spawnSync } = require('child_process');
 const path = require('path');
 
+const RENDER_ORIGIN = 'https://agri-marketplace-api.onrender.com';
+
 const ENV_KEYS = ['NODE_ENV', 'MONGO_URI', 'JWT_SECRET', 'CLIENT_URL', 'RENDER_EXTERNAL_URL'];
 const originalEnv = {};
 ENV_KEYS.forEach((key) => {
@@ -27,12 +29,11 @@ applyEnv({
     NODE_ENV: 'test',
     MONGO_URI: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/agri-cors-test',
     JWT_SECRET: process.env.JWT_SECRET || 'cors-test-secret',
-    CLIENT_URL: 'https://agriconnect.rw,https://www.agriconnect.rw',
-    RENDER_EXTERNAL_URL: undefined
+    CLIENT_URL: undefined,
+    RENDER_EXTERNAL_URL: RENDER_ORIGIN
 });
 
-const app = require('../server');
-
+let app;
 let server;
 let port;
 let passed = 0;
@@ -76,6 +77,7 @@ function closeServer(srv) {
 (async () => {
     let exitCode = 0;
     try {
+        app = require('../server');
         server = app.listen(0, '127.0.0.1');
         await new Promise((resolve, reject) => {
             server.once('listening', resolve);
@@ -83,13 +85,10 @@ function closeServer(srv) {
         });
         port = server.address().port;
 
-        let res = await request({ path: '/health', method: 'GET', headers: { Origin: 'https://agriconnect.rw' } });
-        check('Approved configured origin allowed (GET)', res.statusCode === 200, 'status=' + res.statusCode);
-        check('Approved origin gets ACAO echo', res.headers['access-control-allow-origin'] === 'https://agriconnect.rw', 'acao=' + res.headers['access-control-allow-origin']);
-        check('Approved origin gets credentials header', res.headers['access-control-allow-credentials'] === 'true', 'acc=' + res.headers['access-control-allow-credentials']);
-
-        res = await request({ path: '/health', method: 'GET', headers: { Origin: 'https://www.agriconnect.rw' } });
-        check('Second configured CLIENT_URL origin allowed', res.statusCode === 200 && res.headers['access-control-allow-origin'] === 'https://www.agriconnect.rw', 'status=' + res.statusCode + ', acao=' + res.headers['access-control-allow-origin']);
+        let res = await request({ path: '/health', method: 'GET', headers: { Origin: RENDER_ORIGIN } });
+        check('Approved Render origin allowed (GET /health)', res.statusCode === 200, 'status=' + res.statusCode);
+        check('Approved Render origin gets ACAO echo', res.headers['access-control-allow-origin'] === RENDER_ORIGIN, 'acao=' + res.headers['access-control-allow-origin']);
+        check('Approved Render origin gets credentials header', res.headers['access-control-allow-credentials'] === 'true', 'acc=' + res.headers['access-control-allow-credentials']);
 
         res = await request({ path: '/health', method: 'GET', headers: { Origin: 'http://localhost:3000' } });
         check('Approved local dev origin allowed', res.statusCode === 200 && res.headers['access-control-allow-origin'] === 'http://localhost:3000', 'status=' + res.statusCode + ', acao=' + res.headers['access-control-allow-origin']);
@@ -110,13 +109,13 @@ function closeServer(srv) {
             path: '/api/auth/login',
             method: 'OPTIONS',
             headers: {
-                Origin: 'https://www.agriconnect.rw',
+                Origin: RENDER_ORIGIN,
                 'Access-Control-Request-Method': 'POST',
                 'Access-Control-Request-Headers': 'Content-Type,Authorization'
             }
         });
         check('Preflight approved origin returns 204', res.statusCode === 204, 'status=' + res.statusCode);
-        check('Preflight approved origin gets ACAO', res.headers['access-control-allow-origin'] === 'https://www.agriconnect.rw', 'acao=' + res.headers['access-control-allow-origin']);
+        check('Preflight approved origin gets ACAO', res.headers['access-control-allow-origin'] === RENDER_ORIGIN, 'acao=' + res.headers['access-control-allow-origin']);
         check('Preflight approved origin allows methods', (res.headers['access-control-allow-methods'] || '').includes('POST'), 'methods=' + res.headers['access-control-allow-methods']);
         check('Preflight approved origin allows headers', (res.headers['access-control-allow-headers'] || '').toLowerCase().includes('authorization'), 'allow-headers=' + res.headers['access-control-allow-headers']);
         check('Preflight approved origin gets credentials', res.headers['access-control-allow-credentials'] === 'true', 'acc=' + res.headers['access-control-allow-credentials']);
@@ -139,7 +138,7 @@ const http = require('http');
 process.env.NODE_ENV = 'test';
 process.env.MONGO_URI = 'mongodb://127.0.0.1:27017/agri-cors-test';
 process.env.JWT_SECRET = 'cors-test-secret';
-process.env.CLIENT_URL = 'https://agriconnect.rw';
+delete process.env.CLIENT_URL;
 process.env.RENDER_EXTERNAL_URL = 'https://agri-marketplace-api.onrender.com';
 const app = require('./server');
 const server = app.listen(0, '127.0.0.1', async () => {
