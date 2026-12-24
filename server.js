@@ -35,25 +35,66 @@ app.use(helmet({
 }));
 
 // --- CORS ---
-const allowedOrigins = [
-    process.env.CLIENT_URL,
-    "http://localhost:5000",
-    "http://localhost:3000"
-].filter(Boolean);
+function normalizeOrigin(value) {
+    if (!value || typeof value !== "string") return "";
+    var trimmed = value.trim();
+    if (!trimmed) return "";
+    try {
+        var parsed = new URL(trimmed);
+        return parsed.origin;
+    } catch (err) {
+        return trimmed.replace(/\/+$/, "");
+    }
+}
 
-app.use(cors({
+function buildAllowedOrigins() {
+    var origins = [];
+
+    if (process.env.CLIENT_URL) {
+        process.env.CLIENT_URL.split(",").forEach(function (entry) {
+            var normalized = normalizeOrigin(entry);
+            if (normalized) origins.push(normalized);
+        });
+    }
+
+    // Render sets RENDER_EXTERNAL_URL for the deployed service URL.
+    var renderOrigin = normalizeOrigin(process.env.RENDER_EXTERNAL_URL);
+    if (renderOrigin) origins.push(renderOrigin);
+
+    if (process.env.NODE_ENV !== "production") {
+        ["http://localhost:3000", "http://localhost:5000", "http://127.0.0.1:3000", "http://127.0.0.1:5000"].forEach(function (origin) {
+            origins.push(origin);
+        });
+    }
+
+    return Array.from(new Set(origins.filter(Boolean)));
+}
+
+var allowedOrigins = buildAllowedOrigins();
+
+var corsOptions = {
     origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
-            callback(null, true);
-        } else {
-            callback(null, true);
+        // Allow requests with no Origin header (same-origin, server-to-server, health checks).
+        if (!origin) {
+            return callback(null, true);
         }
+
+        var normalizedOrigin = normalizeOrigin(origin);
+        if (allowedOrigins.includes(normalizedOrigin)) {
+            return callback(null, true);
+        }
+
+        return callback(null, false);
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
-    maxAge: 86400
-}));
+    maxAge: 86400,
+    optionsSuccessStatus: 204
+};
+
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 
 // --- Body Parsing ---
 app.use(express.json({ limit: "100kb" }));
