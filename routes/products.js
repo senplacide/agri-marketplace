@@ -96,7 +96,7 @@ router.get("/my-listings", requireFarmer, async function (req, res) {
 
 router.post("/", requireFarmer, upload.single("image"), async function (req, res) {
     try {
-        var productData = Object.assign({}, req.body, { owner: req.userId });
+        var productData = Object.assign({}, req.body);
 
         if (req.file) {
             productData.imageUrl = req.file.path;
@@ -113,7 +113,7 @@ router.post("/", requireFarmer, upload.single("image"), async function (req, res
             });
         }
 
-        var product = new Product(Object.assign({}, validation.value, { status: "pending" }));
+        var product = new Product(Object.assign({}, validation.value, { owner: req.userId, status: "pending" }));
         await product.save();
 
         try {
@@ -142,10 +142,10 @@ router.post("/", requireFarmer, upload.single("image"), async function (req, res
 });
 
 /* ============================================================
-   UPDATE PRODUCT
+   OWNERSHIP PRE-CHECK (BEFORE IMAGE UPLOAD)
 ============================================================ */
 
-router.put("/:id", requireFarmer, upload.single("image"), async function (req, res) {
+async function checkProductOwnership(req, res, next) {
     try {
         var idCheck = validateObjectId(req.params.id, "product ID");
         if (idCheck.error) {
@@ -174,6 +174,25 @@ router.put("/:id", requireFarmer, upload.single("image"), async function (req, r
             });
         }
 
+        req.ownedProduct = product;
+        return next();
+    } catch (err) {
+        console.error("[Products] Ownership check error:", err.message);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update product.",
+            error: "An unexpected error occurred."
+        });
+    }
+}
+
+/* ============================================================
+   UPDATE PRODUCT
+============================================================ */
+
+router.put("/:id", requireFarmer, checkProductOwnership, upload.single("image"), async function (req, res) {
+    try {
+        var product = req.ownedProduct;
         var updateData = Object.assign({}, req.body);
 
         if (req.file) {
@@ -199,11 +218,19 @@ router.put("/:id", requireFarmer, upload.single("image"), async function (req, r
             }
         }
 
-        var updatedProduct = await Product.findByIdAndUpdate(
-            req.params.id,
+        var updatedProduct = await Product.findOneAndUpdate(
+            { _id: req.params.id, owner: req.userId },
             validation.value,
             { new: true, runValidators: true }
         );
+
+        if (!updatedProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found.",
+                error: "The requested product does not exist."
+            });
+        }
 
         res.json({
             success: true,
@@ -253,15 +280,25 @@ router.delete("/:id", requireFarmer, async function (req, res) {
             });
         }
 
-        if (product.cloudinaryId) {
-            try {
-                await cloudinary.uploader.destroy(product.cloudinaryId);
-            } catch (cloudinaryError) {
-                console.error("[Products] Cloudinary delete failed:", cloudinaryError.message);
-            }
+        var savedCloudinaryId = product.cloudinaryId;
+
+        var deleteResult = await Product.deleteOne({ _id: req.params.id, owner: req.userId });
+
+        if (deleteResult.deletedCount === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found.",
+                error: "The requested product does not exist."
+            });
         }
 
-        await Product.findByIdAndDelete(req.params.id);
+        if (savedCloudinaryId) {
+            try {
+                await cloudinary.uploader.destroy(savedCloudinaryId);
+            } catch (cloudinaryError) {
+                console.error("[Products] Cloudinary delete failed:", cloudinaryError && cloudinaryError.message ? cloudinaryError.message : cloudinaryError);
+            }
+        }
 
         res.json({
             success: true,

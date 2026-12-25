@@ -184,7 +184,6 @@ function validateProductInput(body, opts) {
     if (imageUrl) result.imageUrl = imageUrl;
     if (paymentMethods.length) result.paymentMethods = paymentMethods;
     if (quantity !== undefined && Number.isFinite(quantity)) result.quantity = quantity;
-    if (body && body.owner) result.owner = body.owner;
 
     return { value: result };
 }
