@@ -150,6 +150,11 @@ const UserSchema = new mongoose.Schema({
         default: null
     },
 
+    tokenVersion: {
+        type: Number,
+        default: 0
+    },
+
     createdAt: {
         type: Date,
         default: Date.now

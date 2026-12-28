@@ -1,3 +1,24 @@
+if (!window.agriConnectLogout) {
+    (function () {
+        var logoutInProgress = false;
+        window.agriConnectLogout = function (redirectUrl, afterLogout) {
+            if (logoutInProgress) return;
+            logoutInProgress = true;
+            var finish = function () {
+                localStorage.removeItem('token');
+                if (typeof afterLogout === 'function') afterLogout();
+                window.location.href = redirectUrl || '/auth';
+            };
+            var currentToken = localStorage.getItem('token');
+            if (!currentToken) { finish(); return; }
+            fetch('/api/auth/logout', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + currentToken }
+            }).then(finish, finish);
+        };
+    })();
+}
+
 (function () {
     'use strict';
 
@@ -78,6 +99,10 @@
     function handleLogout() {
         localStorage.removeItem('token');
         window.location.href = '/auth';
+    }
+
+    function performLogout() {
+        window.agriConnectLogout('/auth');
     }
 
     function initDarkMode() {
@@ -795,7 +820,7 @@
     }
 
     if (logoutBtn) {
-        logoutBtn.addEventListener('click', handleLogout);
+        logoutBtn.addEventListener('click', performLogout);
     }
 
     initDarkMode();
@@ -831,7 +856,7 @@
     }
 
     if (navLogout) {
-        navLogout.addEventListener('click', function() { localStorage.removeItem('token'); window.location.href = '/auth'; });
+        navLogout.addEventListener('click', function() { window.agriConnectLogout('/auth'); });
     }
 
     if (token) {

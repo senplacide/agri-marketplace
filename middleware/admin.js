@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { isTokenVersionValid, sendInvalidatedSession } = require("./auth");
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -36,6 +37,10 @@ async function requireAdmin(req, res, next) {
                 message: "Account suspended.",
                 error: "Your account has been suspended."
             });
+        }
+
+        if (!isTokenVersionValid(decoded, user)) {
+            return sendInvalidatedSession(res);
         }
 
         if (user.role !== "admin") {

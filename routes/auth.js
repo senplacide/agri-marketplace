@@ -24,7 +24,8 @@ function createToken(user) {
     return jwt.sign(
         {
             id: user._id,
-            email: user.email
+            email: user.email,
+            tokenVersion: user.tokenVersion || 0
         },
         JWT_SECRET,
         {
@@ -374,6 +375,39 @@ router.get("/me", requireAuth, async function (req, res) {
 });
 
 //
+// LOGOUT
+//
+router.post("/logout", requireAuth, async function (req, res) {
+    try {
+        var updatedUser = await User.findByIdAndUpdate(
+            req.userId,
+            { $inc: { tokenVersion: 1 } },
+            { new: true }
+        ).select("tokenVersion");
+
+        if (!updatedUser) {
+            return res.status(401).json({
+                success: false,
+                message: "User not found.",
+                error: "User account no longer exists."
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Logged out successfully."
+        });
+    } catch (err) {
+        console.error("[Auth] Logout error:", err.message);
+        res.status(500).json({
+            success: false,
+            message: "Logout failed.",
+            error: "An unexpected error occurred."
+        });
+    }
+});
+
+//
 // FORGOT PASSWORD
 //
 router.post("/forgot-password", passwordResetLimiter, async function (req, res) {
@@ -483,11 +517,32 @@ router.post("/reset-password", passwordResetLimiter, async function (req, res) {
             });
         }
 
-        user.passwordHash = await bcrypt.hash(password, 12);
-        user.resetPasswordCode = null;
-        user.resetPasswordExpires = null;
+        var newPasswordHash = await bcrypt.hash(password, 12);
 
-        await user.save();
+        var updatedUser = await User.findOneAndUpdate(
+            {
+                _id: user._id,
+                resetPasswordCode: code,
+                resetPasswordExpires: user.resetPasswordExpires
+            },
+            {
+                $set: {
+                    passwordHash: newPasswordHash,
+                    resetPasswordCode: null,
+                    resetPasswordExpires: null
+                },
+                $inc: { tokenVersion: 1 }
+            },
+            { new: true }
+        );
+
+        if (!updatedUser) {
+            return res.status(400).json({
+                success: false,
+                message: "Reset failed.",
+                error: "Invalid or expired reset code."
+            });
+        }
 
         res.json({
             success: true,
@@ -728,10 +783,27 @@ router.put("/change-password", requireAuth, passwordChangeLimiter, async functio
             });
         }
 
-        user.passwordHash = await bcrypt.hash(newPassword, 12);
-        user.lastPasswordChange = new Date();
+        var newPasswordHash = await bcrypt.hash(newPassword, 12);
 
-        await user.save();
+        var updatedUser = await User.findOneAndUpdate(
+            { _id: user._id, passwordHash: user.passwordHash },
+            {
+                $set: {
+                    passwordHash: newPasswordHash,
+                    lastPasswordChange: new Date()
+                },
+                $inc: { tokenVersion: 1 }
+            },
+            { new: true }
+        );
+
+        if (!updatedUser) {
+            return res.status(409).json({
+                success: false,
+                message: "Password change failed.",
+                error: "Password was changed concurrently. Please try again."
+            });
+        }
 
         res.json({
             success: true,
@@ -748,3 +820,4 @@ router.put("/change-password", requireAuth, passwordChangeLimiter, async functio
 });
 
 module.exports = router;
+module.exports.createToken = createToken;

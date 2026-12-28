@@ -7,6 +7,25 @@ if (!JWT_SECRET) {
     process.exit(1);
 }
 
+function isTokenVersionValid(decoded, user) {
+    var dbVersion = typeof user.tokenVersion === "number" ? user.tokenVersion : 0;
+    var tokenVersion = decoded.tokenVersion;
+
+    if (tokenVersion === undefined || tokenVersion === null) {
+        return dbVersion === 0;
+    }
+
+    return tokenVersion === dbVersion;
+}
+
+function sendInvalidatedSession(res) {
+    return res.status(401).json({
+        success: false,
+        message: "Session invalidated.",
+        error: "Your session has been invalidated. Please log in again."
+    });
+}
+
 function requireAuth(req, res, next) {
     try {
         const auth = req.headers.authorization;
@@ -21,7 +40,7 @@ function requireAuth(req, res, next) {
         const token = auth.split(" ")[1];
         const decoded = jwt.verify(token, JWT_SECRET);
 
-        User.findById(decoded.id).select("isSuspended")
+        User.findById(decoded.id).select("isSuspended tokenVersion")
             .then(function (user) {
                 if (!user) {
                     return res.status(401).json({
@@ -36,6 +55,9 @@ function requireAuth(req, res, next) {
                         message: "Account suspended.",
                         error: "Your account has been suspended."
                     });
+                }
+                if (!isTokenVersionValid(decoded, user)) {
+                    return sendInvalidatedSession(res);
                 }
                 req.userId = decoded.id;
                 next();
@@ -101,6 +123,9 @@ function requireAuthWithUser(req, res, next) {
                         error: "Your account has been suspended."
                     });
                 }
+                if (!isTokenVersionValid(decoded, user)) {
+                    return sendInvalidatedSession(res);
+                }
                 req.user = user;
                 req.userId = decoded.id;
                 next();
@@ -149,4 +174,4 @@ function requireFarmer(req, res, next) {
     });
 }
 
-module.exports = { requireAuth, requireAuthWithUser, requireFarmer, JWT_SECRET };
+module.exports = { requireAuth, requireAuthWithUser, requireFarmer, JWT_SECRET, isTokenVersionValid, sendInvalidatedSession };

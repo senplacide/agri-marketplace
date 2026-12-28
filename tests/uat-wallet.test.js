@@ -78,7 +78,7 @@ async function expectStatus(name, res, expected) {
 }
 
 function signToken(user) {
-    return jwt.sign({ id: user._id, email: user.email }, JWT_SECRET, { expiresIn: '7d' });
+    return jwt.sign({ id: user._id, email: user.email, tokenVersion: user.tokenVersion || 0 }, JWT_SECRET, { expiresIn: '7d' });
 }
 
 async function createUser(role, label) {

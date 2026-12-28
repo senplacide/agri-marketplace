@@ -2,6 +2,27 @@
 
 // --- 1. Utility Functions ---
 
+if (!window.agriConnectLogout) {
+    (function () {
+        var logoutInProgress = false;
+        window.agriConnectLogout = function (redirectUrl, afterLogout) {
+            if (logoutInProgress) return;
+            logoutInProgress = true;
+            var finish = function () {
+                localStorage.removeItem('token');
+                if (typeof afterLogout === 'function') afterLogout();
+                window.location.href = redirectUrl || '/auth';
+            };
+            var currentToken = localStorage.getItem('token');
+            if (!currentToken) { finish(); return; }
+            fetch('/api/auth/logout', {
+                method: 'POST',
+                headers: { Authorization: 'Bearer ' + currentToken }
+            }).then(finish, finish);
+        };
+    })();
+}
+
 function escapeHtml(value) {
     return String(value)
         .replace(/&/g, '&amp;')
@@ -177,10 +198,10 @@ function updateNav() {
 
 function handleLogout(e) {
     e.preventDefault();
-    localStorage.removeItem('token');
-    currentUser = null;
-    updateNav();
-    window.location.href = '/';
+    window.agriConnectLogout('/', function () {
+        currentUser = null;
+        updateNav();
+    });
 }
 
 

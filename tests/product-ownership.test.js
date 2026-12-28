@@ -69,7 +69,7 @@ function makeRequest(path, method, body, token) {
 }
 
 function signToken(user) {
-    return jwt.sign({ id: user._id, email: user.email }, JWT_SECRET, { expiresIn: '1h' });
+    return jwt.sign({ id: user._id, email: user.email, tokenVersion: user.tokenVersion || 0 }, JWT_SECRET, { expiresIn: '1h' });
 }
 
 async function createUser(role, label) {
